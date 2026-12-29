@@ -26,16 +26,20 @@ def test_recommend_popular_orders_by_training_rating_count_and_skips_seen():
 def test_recommend_top_rated_uses_bayesian_average():
     train = pd.DataFrame(
         {
-            "user_id": [1, 2, 2, 3],
-            "movie_id": [10, 10, 20, 30],
-            "rating": [5, 5, 1, 4],
-            "timestamp": [1, 2, 3, 4],
+            "user_id": [2, 3, 4, 1, 5, 6, 7, 8, 9, 10],
+            "movie_id": [10, 20, 20, 30, 30, 30, 30, 30, 30, 30],
+            "rating": [5, 4, 4, 1, 1, 1, 1, 1, 1, 1],
+            "timestamp": list(range(10)),
         }
     )
 
     recommendations = recommend_top_rated(train, k=3)
 
-    assert recommendations[3] == [10, 20]
+    plain_average_order = (
+        train.groupby("movie_id")["rating"].mean().sort_values(ascending=False).index.tolist()
+    )
+    assert plain_average_order[:2] == [10, 20]
+    assert recommendations[1][:2] == [20, 10]
 
 
 def test_recommend_item_item_uses_cosine_similarity_and_skips_seen():

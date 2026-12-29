@@ -2,8 +2,6 @@ from pathlib import Path
 
 import numpy as np
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
 from movielens_recsys.data import load_ratings, split_by_time
 from movielens_recsys.evaluate import (
     bootstrap_ci,
@@ -18,6 +16,8 @@ from movielens_recsys.models import (
     recommend_popular,
     recommend_top_rated,
 )
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _format_interval(mean: float, interval: tuple[float, float]) -> str:
@@ -76,6 +76,16 @@ def main() -> None:
                     for user_id in users
                 ]
             ),
+            "Truncated Recall@20": np.asarray(
+                [
+                    recall_at_k_truncated(
+                        user_recommendations.get(user_id, []),
+                        relevant_by_user[user_id],
+                        20,
+                    )
+                    for user_id in users
+                ]
+            ),
             "NDCG@10": np.asarray(
                 [
                     ndcg_at_k(
@@ -88,10 +98,16 @@ def main() -> None:
             ),
         }
 
-    metric_names = ["Recall@10", "Recall@20", "Truncated Recall@10", "NDCG@10"]
+    metric_names = [
+        "Recall@10",
+        "Recall@20",
+        "Truncated Recall@10",
+        "Truncated Recall@20",
+        "NDCG@10",
+    ]
     table_rows = [
-        "| Model | Recall@10 | Recall@20 | Truncated Recall@10 | NDCG@10 |",
-        "|:--|--:|--:|--:|--:|",
+        "| Model | Recall@10 | Recall@20 | Truncated Recall@10 | Truncated Recall@20 | NDCG@10 |",
+        "|:--|--:|--:|--:|--:|--:|",
     ]
     for model_name in ["Popularity", "Top-rated", "Item-item", "Oracle"]:
         cells = [model_name]
