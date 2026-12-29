@@ -14,6 +14,17 @@ def test_load_ratings_reads_the_given_path(tmp_path):
     assert ratings["movie_id"].tolist() == [10, 20]
 
 
+def test_load_ratings_rejects_duplicate_user_movie_rows(tmp_path):
+    ratings_path = tmp_path / "ratings.dat"
+    ratings_path.write_text(
+        "1::10::5::100\n1::10::5::100\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="duplicate user/movie pairs"):
+        load_ratings(ratings_path)
+
+
 def test_split_by_time_uses_oldest_80_percent_per_user():
     ratings = pd.DataFrame(
         {
@@ -83,6 +94,22 @@ def test_split_by_time_accepts_a_custom_test_fraction():
 
     assert train["timestamp"].tolist() == [1, 2, 3]
     assert test["timestamp"].tolist() == [4, 5]
+
+
+def test_split_by_time_rounds_fractional_training_count():
+    ratings = pd.DataFrame(
+        {
+            "user_id": [1] * 90,
+            "movie_id": list(range(90)),
+            "rating": [4] * 90,
+            "timestamp": list(range(90)),
+        }
+    )
+
+    train, test = split_by_time(ratings, test_frac=0.3)
+
+    assert len(train) == 63
+    assert len(test) == 27
 
 
 def test_split_by_time_rejects_an_invalid_test_fraction():

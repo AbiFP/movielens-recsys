@@ -37,6 +37,40 @@ def recommend_popular(train: pd.DataFrame, k: int) -> dict[int, list[int]]:
     }
 
 
+def recommend_top_rated(train: pd.DataFrame, k: int) -> dict[int, list[int]]:
+    """Recommend unseen movies ranked by Bayesian average with mean-count prior strength."""
+    k = _validate_k(k)
+    user_ids = train["user_id"].drop_duplicates().tolist()
+    if k == 0:
+        return {int(user_id): [] for user_id in user_ids}
+
+    movie_stats = train.groupby("movie_id")["rating"].agg(["mean", "count"])
+    global_mean = float(train["rating"].mean())
+    prior_strength = float(movie_stats["count"].mean())
+    movie_stats["bayesian_rating"] = (
+        movie_stats["count"] * movie_stats["mean"]
+        + prior_strength * global_mean
+    ) / (movie_stats["count"] + prior_strength)
+    ranked_movies = (
+        movie_stats.reset_index()
+        .sort_values(
+            ["bayesian_rating", "count", "movie_id"],
+            ascending=[False, False, True],
+        )["movie_id"]
+        .tolist()
+    )
+    rated_by_user = train.groupby("user_id")["movie_id"].agg(set).to_dict()
+
+    return {
+        int(user_id): [
+            int(movie_id)
+            for movie_id in ranked_movies
+            if movie_id not in rated_by_user[user_id]
+        ][:k]
+        for user_id in user_ids
+    }
+
+
 def recommend_item_item(train: pd.DataFrame, k: int) -> dict[int, list[int]]:
     """Recommend unseen movies using cosine similarity between training-set movie vectors."""
     k = _validate_k(k)
@@ -65,10 +99,27 @@ def recommend_item_item(train: pd.DataFrame, k: int) -> dict[int, list[int]]:
     similarities = (normalized.T @ normalized).tocsr()
     scores_by_user = user_item @ similarities
     candidate_count = min(k, len(movie_ids))
+    popularity_order = (
+        train.groupby("movie_id")
+        .size()
+        .reset_index(name="rating_count")
+        .sort_values(["rating_count", "movie_id"], ascending=[False, True])[
+            "movie_id"
+        ]
+        .tolist()
+    )
 
     for user_index, user_id in enumerate(user_ids):
         scores = scores_by_user.getrow(user_index).toarray().ravel()
-        scores[user_item.getrow(user_index).indices] = -np.inf
+        rated_indices = user_item.getrow(user_index).indices
+        scores[rated_indices] = -np.inf
+        if np.all(scores[np.isfinite(scores)] == 0):
+            rated_movies = set(interactions.loc[interactions["user_id"] == user_id, "movie_id"])
+            recommendations[int(user_id)] = [
+                int(movie_id) for movie_id in popularity_order if movie_id not in rated_movies
+            ][:k]
+            continue
+
         candidate_indices = np.argpartition(scores, -candidate_count)[-candidate_count:]
         candidate_indices = sorted(
             candidate_indices,
@@ -81,3 +132,11 @@ def recommend_item_item(train: pd.DataFrame, k: int) -> dict[int, list[int]]:
         ]
 
     return recommendations
+
+
+def recommend_oracle(test: pd.DataFrame) -> dict[int, list[int]]:
+    """Return each user's actual test movies as an intentionally perfect recommendation."""
+    return {
+        int(user_id): user_ratings["movie_id"].drop_duplicates().tolist()
+        for user_id, user_ratings in test.groupby("user_id", sort=False)
+    }

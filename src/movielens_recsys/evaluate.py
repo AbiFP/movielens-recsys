@@ -19,6 +19,22 @@ def recall_at_k(
     return len(set(top_k) & relevant_items) / len(relevant_items)
 
 
+def recall_at_k_truncated(
+    recommended: Iterable[Hashable], relevant: Iterable[Hashable], k: int
+) -> float:
+    """Return recall normalized by at most k relevant items, removing the recall ceiling."""
+    if isinstance(k, bool) or not isinstance(k, Integral) or k <= 0:
+        raise ValueError("k must be a positive integer")
+
+    relevant_items = set(relevant)
+    denominator = min(k, len(relevant_items))
+    if denominator == 0:
+        return 0.0
+
+    top_k = list(dict.fromkeys(recommended))[:k]
+    return len(set(top_k) & relevant_items) / denominator
+
+
 def ndcg_at_k(
     recommended: Iterable[Hashable], relevant: Iterable[Hashable], k: int
 ) -> float:

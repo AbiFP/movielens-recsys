@@ -2,11 +2,22 @@ import math
 
 import pytest
 
-from evaluate import bootstrap_ci, ndcg_at_k, paired_bootstrap, recall_at_k
+from movielens_recsys.evaluate import (
+    bootstrap_ci,
+    ndcg_at_k,
+    paired_bootstrap,
+    recall_at_k,
+    recall_at_k_truncated,
+)
 
 
 def test_recall_at_k_counts_relevant_items_in_top_k():
     assert recall_at_k(["a", "b", "c"], {"b", "c"}, 2) == 0.5
+
+
+def test_truncated_recall_removes_the_k_recall_ceiling():
+    assert recall_at_k(["a", "b"], {"a", "b", "c", "d"}, 2) == 0.5
+    assert recall_at_k_truncated(["a", "b"], {"a", "b", "c", "d"}, 2) == 1.0
 
 
 def test_ndcg_at_k_discounts_relevant_items_by_rank():

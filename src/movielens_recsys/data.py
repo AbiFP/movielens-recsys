@@ -11,6 +11,12 @@ def load_ratings(path: str | Path) -> pd.DataFrame:
         engine="python",
         names=["user_id", "movie_id", "rating", "timestamp"],
     )
+    duplicate_ratings = ratings.duplicated(["user_id", "movie_id"])
+    if duplicate_ratings.any():
+        raise ValueError(
+            f"Ratings file contains duplicate user/movie pairs: "
+            f"{int(duplicate_ratings.sum())} duplicate rows"
+        )
     return ratings
 
 
@@ -23,6 +29,8 @@ def split_by_time(
 
     ordered = ratings.sort_values("timestamp", kind="stable")
     grouped = ordered.groupby("user_id", sort=False)
-    train_counts = (grouped["user_id"].transform("size") * (1 - test_frac)).astype(int)
+    train_counts = (
+        grouped["user_id"].transform("size") * (1 - test_frac)
+    ).round(9).astype(int)
     train_mask = (grouped.cumcount() < train_counts).to_numpy()
     return ordered.iloc[train_mask].copy(), ordered.iloc[~train_mask].copy()

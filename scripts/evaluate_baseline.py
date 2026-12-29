@@ -1,16 +1,23 @@
-import sys
 from pathlib import Path
 
 import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-for source_path in (PROJECT_ROOT, PROJECT_ROOT / "src"):
-    if str(source_path) not in sys.path:
-        sys.path.insert(0, str(source_path))
 
-from evaluate import bootstrap_ci, ndcg_at_k, paired_bootstrap, recall_at_k
-from models import recommend_item_item, recommend_popular
 from movielens_recsys.data import load_ratings, split_by_time
+from movielens_recsys.evaluate import (
+    bootstrap_ci,
+    ndcg_at_k,
+    paired_bootstrap,
+    recall_at_k,
+    recall_at_k_truncated,
+)
+from movielens_recsys.models import (
+    recommend_item_item,
+    recommend_oracle,
+    recommend_popular,
+    recommend_top_rated,
+)
 
 
 def _format_interval(mean: float, interval: tuple[float, float]) -> str:
@@ -23,8 +30,10 @@ def main() -> None:
     train, test = split_by_time(ratings)
 
     recommendations = {
-        "Popularity": recommend_popular(train, k=120),
-        "Item-item": recommend_item_item(train, k=120),
+        "Popularity": recommend_popular(train, k=20),
+        "Top-rated": recommend_top_rated(train, k=20),
+        "Item-item": recommend_item_item(train, k=20),
+        "Oracle": recommend_oracle(test),
     }
     relevant_by_user = {
         user_id: set(user_ratings["movie_id"])
@@ -47,12 +56,22 @@ def main() -> None:
                     for user_id in users
                 ]
             ),
-            "Recall@120": np.asarray(
+            "Recall@20": np.asarray(
                 [
                     recall_at_k(
                         user_recommendations.get(user_id, []),
                         relevant_by_user[user_id],
-                        120,
+                        20,
+                    )
+                    for user_id in users
+                ]
+            ),
+            "Truncated Recall@10": np.asarray(
+                [
+                    recall_at_k_truncated(
+                        user_recommendations.get(user_id, []),
+                        relevant_by_user[user_id],
+                        10,
                     )
                     for user_id in users
                 ]
@@ -69,28 +88,29 @@ def main() -> None:
             ),
         }
 
-    metric_names = ["Recall@10", "Recall@120", "NDCG@10"]
+    metric_names = ["Recall@10", "Recall@20", "Truncated Recall@10", "NDCG@10"]
     table_rows = [
-        "| Model | Recall@10 | Recall@120 | NDCG@10 |",
-        "|:--|--:|--:|--:|",
+        "| Model | Recall@10 | Recall@20 | Truncated Recall@10 | NDCG@10 |",
+        "|:--|--:|--:|--:|--:|",
     ]
-    for model_name in ["Popularity", "Item-item"]:
+    for model_name in ["Popularity", "Top-rated", "Item-item", "Oracle"]:
         cells = [model_name]
         for metric_name in metric_names:
             values = metric_values[model_name][metric_name]
             cells.append(_format_interval(float(values.mean()), bootstrap_ci(values)))
         table_rows.append(f"| {' | '.join(cells)} |")
 
-    difference_cells = ["Item-item - Popularity (paired difference)"]
-    for metric_name in metric_names:
-        item_item_values = metric_values["Item-item"][metric_name]
-        popularity_values = metric_values["Popularity"][metric_name]
-        difference = item_item_values - popularity_values
-        interval = paired_bootstrap(item_item_values, popularity_values)
-        difference_cells.append(
-            _format_interval(float(difference.mean()), interval)
-        )
-    table_rows.append(f"| {' | '.join(difference_cells)} |")
+    for model_name in ["Top-rated", "Item-item"]:
+        difference_cells = [f"{model_name} - Popularity (paired difference)"]
+        for metric_name in metric_names:
+            model_values = metric_values[model_name][metric_name]
+            popularity_values = metric_values["Popularity"][metric_name]
+            difference = model_values - popularity_values
+            interval = paired_bootstrap(model_values, popularity_values)
+            difference_cells.append(
+                _format_interval(float(difference.mean()), interval)
+            )
+        table_rows.append(f"| {' | '.join(difference_cells)} |")
 
     table = "\n".join(table_rows)
     results_path = PROJECT_ROOT / "results" / "baselines.md"
